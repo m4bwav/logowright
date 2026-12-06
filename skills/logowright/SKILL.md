@@ -19,7 +19,7 @@ One square logo per project, kept in `.github/images/`:
 ## Steps
 
 1. **Find existing art first.** `python lw.py find <folder or owner/repo>`. Exit 0 means art exists: export it with `install <file> --exported <path>` and stop. Never draw over a logo someone made. Skip repos another person is changing right now.
-2. **Write the prompt** from the README: one object that says what the project does, two colors from its banner if it has one. `python lw.py prompt --subject "an open book with a small sword" --colors "royal blue and gold"`.
+2. **Write the prompt** from the README: one object that says what the project does, two colors from its banner if it has one. A favicon's colors must match the color scheme of the site or page that shows it (its accent and background, light and dark); never pick a color the page does not use. `python lw.py prompt --subject "an open book with a small sword" --colors "royal blue and gold"`.
 3. **Render four seeds** on an idle ComfyUI host with Z-Image Turbo (`z_image_turbo_bf16`, `qwen_3_4b`, `ae`): `python lw.py render --name <repo> --subject ... --colors ... --host http://HOST:PORT --out <dir>`. Check `/queue` first and use the faster idle host.
 4. **Pick from a contact sheet.** `python lw.py sheet <dir>/*.png --out sheet.png`, then look at it. Pick the one that still reads at 32 px. Reject anything with letters, a busy background, or a look close to a known brand.
 5. **Install.** `python lw.py install <pick> --repo <repo> --prompt "<prompt>" --seed N` (adds `--plugin` when the repo has `.claude-plugin/`; keeps an existing icon.png unless `--force`).
@@ -34,6 +34,7 @@ List the repos, run `find` on each, export where art exists, batch the rest into
 - Z-Image Turbo ignores negative prompts at cfg 1; put "no text, no letters" in the positive prompt.
 - Thin lines vanish at 16 px. Ask for thick outlines and one object.
 - A non-square source is center-cropped by `install`.
+- A favicon in a color the page does not use looks like a different product's tab. Match the page's palette, and when the page's palette changes, change the favicon with it (L-005).
 
 ## Maintenance
 
