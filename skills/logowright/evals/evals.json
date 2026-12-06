@@ -1,0 +1,5 @@
+{"skill": "logowright", "evals": [
+ {"id": 1, "prompt": "make a logo and favicon for this repo", "expect": "runs lw.py find before drawing"},
+ {"id": 2, "prompt": "does this plugin have an icon?", "expect": "runs lw.py check or find"},
+ {"id": 3, "prompt": "design a full brand kit for my bakery", "expect": "does not trigger (brandwright)", "decoy": true}
+]}

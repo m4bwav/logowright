@@ -1,0 +1,79 @@
+import pathlib, subprocess, sys, tempfile, unittest
+
+LW = pathlib.Path(__file__).resolve().parents[1] / "skills" / "logowright" / "scripts" / "lw.py"
+
+
+def run(*args):
+    return subprocess.run([sys.executable, str(LW), *args], capture_output=True, text=True)
+
+
+class LwTests(unittest.TestCase):
+    def test_prompt(self):
+        r = run("prompt", "--subject", "a red pencil", "--colors", "crimson and cream")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("a red pencil", r.stdout)
+        self.assertIn("no text, no letters", r.stdout)
+
+    def test_find_local(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            self.assertEqual(run("find", d).returncode, 1)
+            (root / "assets").mkdir()
+            (root / "assets" / "logo.svg").write_text("<svg/>")
+            (root / "examples").mkdir()
+            (root / "examples" / "icon.png").write_bytes(b"x")
+            r = run("find", d)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("assets/logo.svg", r.stdout)
+            self.assertNotIn("examples", r.stdout)
+
+    def test_install_and_check(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow missing")
+        with tempfile.TemporaryDirectory() as d:
+            repo = pathlib.Path(d)
+            (repo / ".claude-plugin").mkdir()
+            src = repo / "pick.png"
+            Image.new("RGB", (1024, 768), (20, 40, 200)).save(src)
+            self.assertEqual(run("check", "--repo", d).returncode, 1)
+            r = run("install", str(src), "--repo", d, "--prompt", "p", "--seed", "22")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(Image.open(repo / ".github/images/logo.png").size, (512, 512))
+            self.assertTrue((repo / ".claude-plugin/icon.png").exists())
+            self.assertIn('"seed": 22', (repo / ".github/images/images.recipe.json").read_text())
+            r = run("check", "--repo", d)
+            self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_install_keeps_existing_icon(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow missing")
+        with tempfile.TemporaryDirectory() as d:
+            repo = pathlib.Path(d)
+            (repo / ".claude-plugin").mkdir()
+            icon = repo / ".claude-plugin/icon.png"
+            Image.new("RGB", (64, 64), (1, 2, 3)).save(icon)
+            before = icon.read_bytes()
+            src = repo / "pick.png"
+            Image.new("RGB", (600, 600), (9, 9, 9)).save(src)
+            run("install", str(src), "--repo", d)
+            self.assertEqual(icon.read_bytes(), before)
+
+    def test_sheet(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow missing")
+        with tempfile.TemporaryDirectory() as d:
+            a = pathlib.Path(d) / "a.png"; b = pathlib.Path(d) / "b.png"
+            Image.new("RGB", (100, 100)).save(a); Image.new("RGB", (100, 100)).save(b)
+            out = pathlib.Path(d) / "s.png"
+            self.assertEqual(run("sheet", str(a), str(b), "--out", str(out)).returncode, 0)
+            self.assertTrue(out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

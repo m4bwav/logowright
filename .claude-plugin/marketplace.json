@@ -1,0 +1,6 @@
+{
+  "name": "logowright",
+  "owner": {"name": "Mark Rogers"},
+  "metadata": {"description": "Logos, favicons and plugin icons for repos and projects"},
+  "plugins": [{"name": "logowright", "source": "./", "description": "Logos, favicons and plugin icons for repos and projects: find existing art first, render on local ComfyUI, pick at 32 px, install and check. CLI lw.py. Evergreen."}]
+}

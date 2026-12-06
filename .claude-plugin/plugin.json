@@ -1,0 +1,10 @@
+{
+  "name": "logowright",
+  "version": "0.1.0",
+  "description": "Logos, favicons and plugin icons for repos and projects: find existing art first, render flat-icon candidates on local ComfyUI, pick at 32 px, install logo.png, favicon.ico, icon.png and a recipe, check a repo. CLI lw.py. Evergreen.",
+  "author": {"name": "Mark Rogers"},
+  "license": "MIT",
+  "keywords": ["logo", "favicon", "icon", "comfyui", "agent-skills", "evergreen"],
+  "skills": "./skills",
+  "repository": "https://github.com/m4bwav/logowright"
+}

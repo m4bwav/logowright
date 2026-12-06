@@ -1,0 +1,40 @@
+---
+name: logowright
+description: Make and manage logos, favicons and plugin icons for repos and projects: find existing art first, write a flat-icon prompt, render candidates on a local ComfyUI host, pick from a contact sheet with 32 px copies, install logo.png, favicon.ico, icon.png and a recipe, check a repo. Bundled lw.py. Use on 'make a logo for this repo', 'add a favicon', 'give this plugin an icon', 'does this repo have a logo', 'roll logos out across my repos'. Not for full brand kits (brandwright) or banners.
+---
+
+# logowright
+
+One square logo per project, kept in `.github/images/`:
+
+| File | What |
+|---|---|
+| `logo.png` | 512x512, square, no text, reads at 32 px |
+| `favicon.ico` | 16/32/48 from the logo |
+| `.claude-plugin/icon.png` | the logo again, for plugin repos |
+| `images.recipe.json` | prompt, seed, model, or the art it was exported from |
+
+`lw.py` is at `scripts/lw.py` beside this file. Run it by absolute path.
+
+## Steps
+
+1. **Find existing art first.** `python lw.py find <folder or owner/repo>`. Exit 0 means art exists: export it with `install <file> --exported <path>` and stop. Never draw over a logo someone made. Skip repos another person is changing right now.
+2. **Write the prompt** from the README: one object that says what the project does, two colors from its banner if it has one. `python lw.py prompt --subject "an open book with a small sword" --colors "royal blue and gold"`.
+3. **Render four seeds** on an idle ComfyUI host with Z-Image Turbo (`z_image_turbo_bf16`, `qwen_3_4b`, `ae`): `python lw.py render --name <repo> --subject ... --colors ... --host http://HOST:PORT --out <dir>`. Check `/queue` first and use the faster idle host.
+4. **Pick from a contact sheet.** `python lw.py sheet <dir>/*.png --out sheet.png`, then look at it. Pick the one that still reads at 32 px. Reject anything with letters, a busy background, or a look close to a known brand.
+5. **Install.** `python lw.py install <pick> --repo <repo> --prompt "<prompt>" --seed N` (adds `--plugin` when the repo has `.claude-plugin/`; keeps an existing icon.png unless `--force`).
+6. **Check.** `python lw.py check --repo <repo>`, then commit and open the PR the repo's usual way.
+
+## Rollouts across many repos
+
+List the repos, run `find` on each, export where art exists, batch the rest into one render queue (all prompts, four seeds each), and keep a done list on disk so the next session resumes. About ten repos a session is a good batch.
+
+## Gotchas
+
+- Z-Image Turbo ignores negative prompts at cfg 1; put "no text, no letters" in the positive prompt.
+- Thin lines vanish at 16 px. Ask for thick outlines and one object.
+- A non-square source is center-cropped by `install`.
+
+## Maintenance
+
+Evergreen unit: see `evergreen.json`, `CHANGELOG.md`, `LEARNINGS.md`.
