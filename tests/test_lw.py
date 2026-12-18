@@ -1,3 +1,4 @@
+# harvest provenance: `vector` from harvestwright model harvest baidu-unlimited-svg (https://huggingface.co/baidu/Unlimited-SVG, MIT), 2026-12-17; written fresh from the card's documented call.
 import pathlib, subprocess, sys, tempfile, unittest
 
 LW = pathlib.Path(__file__).resolve().parents[1] / "skills" / "logowright" / "scripts" / "lw.py"

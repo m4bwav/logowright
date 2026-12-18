@@ -3,6 +3,8 @@
 
 Stdlib only, except Pillow for sheet/install/check (pip install pillow), vtracer for `vector`, and
 torch + transformers 4.46 in a separate venv for `vector --engine unlimited-svg`.
+
+harvest provenance: `vector` from harvestwright model harvest baidu-unlimited-svg (https://huggingface.co/baidu/Unlimited-SVG, MIT), 2026-12-17; written fresh from the card's documented call.
 """
 import argparse, copy, json, os, pathlib, re, subprocess, sys, time, urllib.request
 
