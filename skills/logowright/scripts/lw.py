@@ -4,7 +4,7 @@
 Stdlib only, except Pillow for sheet/install/check (pip install pillow), vtracer for `vector`, and
 torch + transformers 4.46 in a separate venv for `vector --engine unlimited-svg`.
 """
-import argparse, copy, json, pathlib, re, subprocess, sys, time, urllib.request
+import argparse, copy, json, os, pathlib, re, subprocess, sys, time, urllib.request
 
 ART = re.compile(r"(logo|icon|favicon)[^/]*\.(png|svg|ico|jpg|jpeg|webp)$", re.I)
 SKIP = re.compile(r"(^|/)(node_modules|\.git|venv|\.venv|dist|build|examples?|tests?)/", re.I)
@@ -226,6 +226,10 @@ def cmd_vector(a):
         print(f"{out} exists; --force to replace"); return 1
     if not pathlib.Path(a.image).is_file():
         print("FAIL no such image:", a.image); return 2
+    if a.engine == "unlimited-svg" and not a.worker:
+        a.model = a.model or os.environ.get("LW_USVG_MODEL"); a.python = a.python or os.environ.get("LW_USVG_PYTHON")
+        if not (a.model and pathlib.Path(a.model).is_dir()):
+            print("FAIL unlimited-svg needs --model <local weights folder> (or LW_USVG_MODEL)"); return 2
     t = time.time()
     if a.engine == "vtracer":
         try:
@@ -284,8 +288,8 @@ def main(argv=None):
     v = sub.add_parser("vector", help="write logo.svg from the picked PNG (vtracer, or Unlimited-SVG on a GPU)")
     v.add_argument("image"); v.add_argument("--repo", default="."); v.add_argument("--out")
     v.add_argument("--engine", choices=["vtracer", "unlimited-svg"], default="vtracer")
-    v.add_argument("--model", default="baidu/Unlimited-SVG", help="local folder of the Unlimited-SVG weights")
-    v.add_argument("--python", help="interpreter of the venv with torch + transformers 4.46 for unlimited-svg")
+    v.add_argument("--model", help="local folder of the Unlimited-SVG weights (or LW_USVG_MODEL)")
+    v.add_argument("--python", help="venv python with torch + transformers 4.46 (or LW_USVG_PYTHON)")
     v.add_argument("--force", action="store_true")
     v.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     v.set_defaults(fn=cmd_vector)

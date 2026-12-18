@@ -1,6 +1,6 @@
 {
   "name": "logowright",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Logos, favicons and plugin icons for repos and projects: find existing art first, render flat-icon candidates on local ComfyUI, pick at 32 px, install logo.png, favicon.ico, icon.png and a recipe, check a repo. CLI lw.py. Evergreen.",
   "author": {"name": "Mark Rogers"},
   "license": "MIT",
