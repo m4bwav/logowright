@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """logowright CLI: find, prompt, render, sheet, install and check logos for a repo or project.
 
-Stdlib only, except Pillow for sheet/install/check (pip install pillow).
+Stdlib only, except Pillow for sheet/install/check (pip install pillow), vtracer for `vector`, and
+torch + transformers 4.46 in a separate venv for `vector --engine unlimited-svg`.
 """
 import argparse, copy, json, pathlib, re, subprocess, sys, time, urllib.request
 
@@ -169,6 +170,92 @@ def cmd_check(a):
     return 1 if bad else 0
 
 
+# vector: written fresh from a harvestwright model harvest of baidu/Unlimited-SVG (MIT), 2026-12-17;
+# only the call documented on its model card is followed, no code copied.
+def svg_stats(svg):
+    """Valid XML, byte size and drawing-element count of an SVG string."""
+    import xml.etree.ElementTree as ET
+    try:
+        ET.fromstring(svg); ok = True
+    except ET.ParseError:
+        ok = False
+    n = len(re.findall(r"<(path|rect|circle|ellipse|polygon|polyline|line)\b", svg))
+    return {"valid": ok, "bytes": len(svg.encode()), "elements": n}
+
+
+def usvg_convert(image, model_dir):
+    """Redraw a logo PNG as SVG with baidu/Unlimited-SVG. Needs a CUDA GPU with ~13 GB free.
+    Card's documented call: pad to 2048 on gray, prompt '<image> SVG:', greedy decoding."""
+    import tempfile
+    import torch
+    from PIL import Image, ImageOps
+    from safetensors.torch import load_file
+    from transformers import AutoModel, AutoTokenizer
+    md = pathlib.Path(model_dir)
+    tok = AutoTokenizer.from_pretrained(str(md), trust_remote_code=True)
+    weights = sorted(md.glob("model*.safetensors"))
+    model = AutoModel.from_pretrained(str(md), trust_remote_code=True, use_safetensors=True,
+                                      torch_dtype=torch.bfloat16, attn_implementation="eager",
+                                      low_cpu_mem_usage=False, state_dict=load_file(str(weights[0]))).eval().cuda()
+    gen = model.generate
+
+    def greedy(*args, **kw):
+        kw.pop("temperature", None)
+        kw.update(max_new_tokens=30000, no_repeat_ngram_size=0, do_sample=False, repetition_penalty=1)
+        return gen(*args, **kw)
+    model.generate = greedy
+    with tempfile.TemporaryDirectory() as d:
+        prep = pathlib.Path(d) / "in.png"
+        im = Image.open(image)
+        if im.mode in ("RGBA", "LA", "P"):
+            rgba = im.convert("RGBA"); bg = Image.new("RGB", rgba.size, "white")
+            bg.paste(rgba, mask=rgba.getchannel("A")); im = bg
+        ImageOps.pad(im.convert("RGB"), (2048, 2048), method=Image.Resampling.BICUBIC, color=(127, 127, 127)).save(prep)
+        with torch.inference_mode():
+            raw = model.infer(tok, prompt="<image> SVG:", image_file=str(prep), output_path=d, base_size=2048,
+                              image_size=2048, crop_mode=False, eval_mode=True)
+    m = re.search(r"<svg\b.*?</svg>", raw or "", re.S)
+    if not m:
+        raise RuntimeError("Unlimited-SVG returned no complete <svg> element")
+    return m.group()
+
+
+def cmd_vector(a):
+    out = pathlib.Path(a.out) if a.out else pathlib.Path(a.repo) / IMG / "logo.svg"
+    if out.exists() and not a.force:
+        print(f"{out} exists; --force to replace"); return 1
+    if not pathlib.Path(a.image).is_file():
+        print("FAIL no such image:", a.image); return 2
+    t = time.time()
+    if a.engine == "vtracer":
+        try:
+            import vtracer
+        except ImportError:
+            sys.exit("vtracer is needed: pip install vtracer")
+        if hasattr(vtracer, "convert_bytes"):
+            svg = vtracer.convert_bytes(pathlib.Path(a.image).read_bytes())
+        else:  # older wheel under the same version number; its raw-bytes call segfaults on Python 3.14, the file call works
+            import tempfile
+            with tempfile.TemporaryDirectory() as d:
+                tmp = pathlib.Path(d) / "out.svg"
+                vtracer.convert_image_to_svg_py(str(a.image), str(tmp))
+                svg = tmp.read_text(encoding="utf-8")
+    elif a.python and not a.worker:
+        args = [a.python, str(pathlib.Path(__file__).resolve()), "vector", a.image, "--engine", a.engine,
+                "--model", a.model, "--out", str(out), "--worker"] + (["--force"] if a.force else [])
+        return subprocess.run(args).returncode
+    else:
+        svg = usvg_convert(a.image, a.model)
+    secs = time.time() - t
+    st = svg_stats(svg)
+    if not st["valid"]:
+        print("FAIL invalid SVG from", a.engine); return 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(svg, encoding="utf-8", newline="\n")  # L-003
+    print(f"{out} engine={a.engine} bytes={st['bytes']} elements={st['elements']} secs={secs:.1f}")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="lw.py", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -194,6 +281,14 @@ def main(argv=None):
     i.add_argument("--prompt"); i.add_argument("--seed", type=int); i.add_argument("--source")
     i.add_argument("--exported", help="path of existing art this logo was exported from")
     i.set_defaults(fn=cmd_install)
+    v = sub.add_parser("vector", help="write logo.svg from the picked PNG (vtracer, or Unlimited-SVG on a GPU)")
+    v.add_argument("image"); v.add_argument("--repo", default="."); v.add_argument("--out")
+    v.add_argument("--engine", choices=["vtracer", "unlimited-svg"], default="vtracer")
+    v.add_argument("--model", default="baidu/Unlimited-SVG", help="local folder of the Unlimited-SVG weights")
+    v.add_argument("--python", help="interpreter of the venv with torch + transformers 4.46 for unlimited-svg")
+    v.add_argument("--force", action="store_true")
+    v.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    v.set_defaults(fn=cmd_vector)
     c = sub.add_parser("check", help="check a repo has a square logo, a favicon and a plugin icon")
     c.add_argument("--repo", default="."); c.set_defaults(fn=cmd_check)
     a = p.parse_args(argv)

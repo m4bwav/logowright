@@ -25,6 +25,7 @@ python lw.py prompt --subject "a vintage microphone with sound waves" --colors "
 python lw.py render --name sfx --subject "..." --colors "..." --host http://127.0.0.1:8188 --out cands
 python lw.py sheet cands/*.png --out sheet.png
 python lw.py install cands/sfx_22.png --repo . --prompt "..." --seed 22
+python lw.py vector cands/sfx_22.png --repo .   # optional logo.svg (vtracer; --engine unlimited-svg on a GPU)
 python lw.py check --repo .
 ```
 
