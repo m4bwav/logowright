@@ -74,6 +74,29 @@ class LwTests(unittest.TestCase):
             self.assertEqual(run("sheet", str(a), str(b), "--out", str(out)).returncode, 0)
             self.assertTrue(out.exists())
 
+    # vector tests: added with the Unlimited-SVG harvest (2026-12-17)
+    def test_svg_stats(self):
+        sys.path.insert(0, str(LW.parent))
+        import lw
+        self.assertEqual(lw.svg_stats('<svg><path d="M0 0"/><rect/></svg>'), {"valid": True, "bytes": 34, "elements": 2})
+        self.assertFalse(lw.svg_stats("<svg><path></svg>")["valid"])
+
+    def test_vector_vtracer(self):
+        try:
+            from PIL import Image, ImageDraw
+            import vtracer  # noqa: F401
+        except ImportError:
+            self.skipTest("Pillow and vtracer needed")
+        with tempfile.TemporaryDirectory() as d:
+            src = pathlib.Path(d) / "logo.png"
+            im = Image.new("RGB", (128, 128), "navy"); ImageDraw.Draw(im).ellipse((32, 32, 96, 96), fill="gold"); im.save(src)
+            r = run("vector", str(src), "--repo", d)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            svg = pathlib.Path(d) / ".github" / "images" / "logo.svg"
+            self.assertTrue(svg.read_text().rstrip().endswith("</svg>"))
+            self.assertEqual(run("vector", str(src), "--repo", d).returncode, 1)  # exists, no --force
+            self.assertEqual(run("vector", str(pathlib.Path(d) / "nope.png"), "--out", str(pathlib.Path(d) / "x.svg")).returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

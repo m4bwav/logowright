@@ -12,6 +12,7 @@ One square logo per project, kept in `.github/images/`:
 | `logo.png` | 512x512, square, no text, reads at 32 px |
 | `favicon.ico` | 16/32/48 from the logo |
 | `.claude-plugin/icon.png` | the logo again, for plugin repos |
+| `logo.svg` | optional vector copy (`lw.py vector`) |
 | `images.recipe.json` | prompt, seed, model, or the art it was exported from |
 
 `lw.py` is at `scripts/lw.py` beside this file. Run it by absolute path.
@@ -23,7 +24,8 @@ One square logo per project, kept in `.github/images/`:
 3. **Render four seeds** on an idle ComfyUI host with Z-Image Turbo (`z_image_turbo_bf16`, `qwen_3_4b`, `ae`): `python lw.py render --name <repo> --subject ... --colors ... --host http://HOST:PORT --out <dir>`. Check `/queue` first and use the faster idle host.
 4. **Pick from a contact sheet.** `python lw.py sheet <dir>/*.png --out sheet.png`, then look at it. Pick the one that still reads at 32 px. Reject anything with letters, a busy background, or a look close to a known brand.
 5. **Install.** `python lw.py install <pick> --repo <repo> --prompt "<prompt>" --seed N` (adds `--plugin` when the repo has `.claude-plugin/`; keeps an existing icon.png unless `--force`).
-6. **Check.** `python lw.py check --repo <repo>`, then commit and open the PR the repo's usual way.
+6. **Vector copy (optional).** `python lw.py vector <pick> --repo <repo>` writes `.github/images/logo.svg` with vtracer (instant, closest to the PNG, many paths). For a small, hand-editable SVG use `--engine unlimited-svg --model <weights folder> --python <venv python>`: baidu/Unlimited-SVG (MIT) redraws the logo in about 7-13 shapes and 2 KB, keeps gradients, but takes 25-55 s and ~13 GB of GPU, and may simplify small details (L-006). Look at both at 256 and 32 px before keeping one.
+7. **Check.** `python lw.py check --repo <repo>`, then commit and open the PR the repo's usual way.
 
 ## Rollouts across many repos
 
