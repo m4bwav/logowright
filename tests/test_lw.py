@@ -131,6 +131,14 @@ class LwTests(unittest.TestCase):
             self.assertEqual(run("vector", str(src), "--repo", d).returncode, 1)  # exists, no --force
             self.assertEqual(run("vector", str(pathlib.Path(d) / "nope.png"), "--out", str(pathlib.Path(d) / "x.svg")).returncode, 2)
 
+    def test_skill_header_is_plain_yaml(self):
+        """An unquoted colon and space is not valid YAML: agents with a strict parser drop the skill (L-008)."""
+        text = (pathlib.Path(__file__).resolve().parents[1] / "skills" / "logowright" / "SKILL.md").read_text(encoding="utf-8")
+        head = dict(line.split(": ", 1) for line in text.split("---\n")[1].splitlines())
+        self.assertEqual(head["name"], "logowright")
+        self.assertRegex(head["description"], r'^"[^"\\]+"$')
+        self.assertLessEqual(len(head["description"]) - 2, 1024)  # Copilot CLI drops a longer one
+
 
 if __name__ == "__main__":
     unittest.main()

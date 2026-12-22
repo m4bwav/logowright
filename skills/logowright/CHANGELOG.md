@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.4 (2026-12-22)
+- The skill's description is quoted. It held a colon and a space without quotes, which is not valid YAML, so agents with a strict parser (Copilot CLI, OpenCode, OpenClaw, pi) dropped the skill without a message. The words are the same (L-008).
+
 ## 0.2.3 (2026-12-22)
 - `render`: when a seed runs out of time, the seeds queued behind it are reported as unfinished at once. 0.2.2 kept waiting for each of them, up to 12 hours.
 
