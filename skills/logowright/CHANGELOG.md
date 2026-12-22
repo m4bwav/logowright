@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 (2026-12-21)
+- `render`: a render that failed is reported at once with ComfyUI's reason, and the other seeds are kept; it used to end as "timed out" after the whole wait. A refused graph names the node and the missing file.
+- `render`: a busy server no longer ends the run. An unanswered request is asked again, no graph is queued twice, and `--timeout` counts from the start of a render and not from its place in the queue. This is in the new `scripts/comfy_queue.py`, which other plugins share (L-007).
+
 ## 0.2.1 (2026-12-17)
 - `vector --engine unlimited-svg`: clear exit 2 when no local weights folder is given; `LW_USVG_MODEL`/`LW_USVG_PYTHON` env defaults. vtracer output size depends on the installed wheel (14 KB vs 46 KB on the same logo).
 

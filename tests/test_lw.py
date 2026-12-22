@@ -1,6 +1,8 @@
 # harvest provenance: `vector` from harvestwright model harvest baidu-unlimited-svg (https://huggingface.co/baidu/Unlimited-SVG, MIT), 2026-12-17; written fresh from the card's documented call.
 import pathlib, subprocess, sys, tempfile, unittest
 
+from test_comfy_queue import Server, done, failed
+
 LW = pathlib.Path(__file__).resolve().parents[1] / "skills" / "logowright" / "scripts" / "lw.py"
 
 
@@ -14,6 +16,28 @@ class LwTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.assertIn("a red pencil", r.stdout)
         self.assertIn("no text, no letters", r.stdout)
+
+    def test_render_keeps_the_good_seeds_and_names_the_bad_one(self):
+        entries = [done("a.png"), failed(node_type="KSampler", exception_message="Allocation on device"), done("c.png")]
+        s = Server(entry=lambda n: entries[n], files={"a.png": b"one", "c.png": b"three"})
+        self.addCleanup(s.close)
+        with tempfile.TemporaryDirectory() as d:
+            r = run("render", "--name", "x", "--subject", "a pencil", "--seeds", "1", "2", "3", "--host", s.url, "--out", d)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("seed 2: ComfyUI stopped job", r.stderr)
+            self.assertIn("KSampler: Allocation on device", r.stderr)
+            self.assertEqual({p.name: p.read_bytes() for p in pathlib.Path(d).glob("*.png")}, {"x_1.png": b"one", "x_3.png": b"three"})
+            self.assertIn("a pencil", (pathlib.Path(d) / "x.prompt.json").read_text())
+        self.assertEqual([g["7"]["inputs"]["seed"] for g in s.graphs], [1, 2, 3])
+
+    def test_render_shows_why_the_graph_was_refused(self):
+        s = Server(refuse={"error": {"message": "Prompt outputs failed validation"}, "node_errors": {
+            "1": {"class_type": "UNETLoader", "errors": [{"message": "Value not in list", "details": "unet_name"}]}}})
+        self.addCleanup(s.close)
+        with tempfile.TemporaryDirectory() as d:
+            r = run("render", "--name", "x", "--subject", "a pencil", "--host", s.url, "--out", d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("node 1 (UNETLoader): Value not in list", r.stderr)
 
     def test_find_local(self):
         with tempfile.TemporaryDirectory() as d:

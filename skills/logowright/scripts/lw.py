@@ -6,7 +6,7 @@ torch + transformers 4.46 in a separate venv for `vector --engine unlimited-svg`
 
 harvest provenance: `vector` from harvestwright model harvest baidu-unlimited-svg (https://huggingface.co/baidu/Unlimited-SVG, MIT), 2026-12-17; written fresh from the card's documented call.
 """
-import argparse, copy, json, os, pathlib, re, subprocess, sys, time, urllib.request
+import argparse, copy, json, os, pathlib, re, subprocess, sys, time
 
 ART = re.compile(r"(logo|icon|favicon)[^/]*\.(png|svg|ico|jpg|jpeg|webp)$", re.I)
 SKIP = re.compile(r"(^|/)(node_modules|\.git|venv|\.venv|dist|build|examples?|tests?)/", re.I)
@@ -65,33 +65,30 @@ def cmd_prompt(a):
 
 
 def cmd_render(a):
+    import comfy_queue as cq
     prompt = a.prompt or build_prompt(a.subject, a.colors)
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
-    host = a.host.rstrip("/")
-    jobs = []
+    jobs, lost = [], 0
     for s in a.seeds:
         wf = copy.deepcopy(WORKFLOW)
         wf["4"]["inputs"]["text"] = prompt
         wf["7"]["inputs"]["seed"] = s
         wf["9"]["inputs"]["filename_prefix"] = f"logowright_{a.name}_{s}"
-        req = urllib.request.Request(host + "/prompt", json.dumps({"prompt": wf}).encode(),
-                                     {"Content-Type": "application/json"})
-        jobs.append((s, json.load(urllib.request.urlopen(req))["prompt_id"]))
-    deadline = time.time() + a.timeout
+        try:
+            jobs.append((s, cq.post(a.host, wf, "logowright")))
+        except cq.QueueError as e:  # a refusal holds for every seed
+            sys.exit(f"seed {s}: {e}")
     for s, pid in jobs:
-        while True:
-            h = json.load(urllib.request.urlopen(f"{host}/history/{pid}"))
-            if pid in h and h[pid].get("outputs"):
-                img = h[pid]["outputs"]["9"]["images"][0]
-                q = f"filename={img['filename']}&subfolder={img['subfolder']}&type=output"
-                dest = out / f"{a.name}_{s}.png"
-                dest.write_bytes(urllib.request.urlopen(f"{host}/view?{q}").read())
-                print(dest)
-                break
-            if time.time() > deadline:
-                sys.exit(f"timed out waiting for seed {s}")
-            time.sleep(2)
+        dest = out / f"{a.name}_{s}.png"
+        try:
+            entry = cq.wait(a.host, pid, a.timeout)
+            dest.write_bytes(cq.fetch(a.host, cq.files(entry)[0]))
+            print(dest)
+        except cq.QueueError as e:  # the other seeds may be fine
+            print(f"seed {s}: {e}", file=sys.stderr)
+            lost += 1
     (out / f"{a.name}.prompt.json").write_text(json.dumps({"prompt": prompt, "seeds": a.seeds}, indent=1) + "\n", newline="\n")
+    return 1 if lost else 0
 
 
 def cmd_sheet(a):
@@ -276,7 +273,7 @@ def main(argv=None):
     r.add_argument("--subject"); r.add_argument("--colors", default="navy and amber")
     r.add_argument("--seeds", type=int, nargs="+", default=[11, 22, 33, 44])
     r.add_argument("--host", default="http://127.0.0.1:8188"); r.add_argument("--out", default="logo-candidates")
-    r.add_argument("--timeout", type=int, default=1800)
+    r.add_argument("--timeout", type=int, default=1800, help="seconds for each render, counted from its start and not from its place in the queue")
     r.set_defaults(fn=cmd_render)
     s = sub.add_parser("sheet", help="contact sheet with a 32 px copy of each candidate")
     s.add_argument("images", nargs="+"); s.add_argument("--out", default="logo-sheet.png")
