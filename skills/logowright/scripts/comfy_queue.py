@@ -31,6 +31,10 @@ class QueueError(RuntimeError):
     """The job has no result; the text says why."""
 
 
+class Unfinished(QueueError):
+    """Nobody knows how the job ends: it ran out of time, or the server lost it. Jobs queued behind it wait as long."""
+
+
 def refused(e):
     """True when nobody listens at the address, unlike a server that is too busy to answer."""
     return isinstance(getattr(e, "reason", e), ConnectionRefusedError)
@@ -40,11 +44,21 @@ def say(text):
     print("   " + text, file=sys.stderr, flush=True)
 
 
+def answer(req, timeout):
+    """The reply's bytes. An HTTP error is closed here, and what it said is kept as its text."""
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        with e:
+            e.text = e.read().decode("utf-8", "replace")
+        raise
+
+
 def call(base, path, data=None, timeout=30):
     req = urllib.request.Request(base.rstrip("/") + path, data=None if data is None else json.dumps(data).encode("utf-8"),
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+    return json.loads(answer(req, timeout).decode("utf-8"))
 
 
 def place(base, pid):
@@ -82,7 +96,7 @@ def post(base, graph, client="comfy-queue", partial=False, timeout=60, patience=
                 say("ComfyUI left out part of the graph: " + reasons(got))
             return got.get("prompt_id", pid)
         except urllib.error.HTTPError as e:
-            raise QueueError("ComfyUI refused the graph (HTTP %d): %s" % (e.code, reasons(e.read().decode("utf-8", "replace"))))
+            raise QueueError("ComfyUI refused the graph (HTTP %d): %s" % (e.code, reasons(e.text)))
         except NO_ANSWER as e:
             if refused(e):
                 raise QueueError("no ComfyUI answers at %s" % base)
@@ -135,27 +149,34 @@ def wait(base, pid, timeout, queue_limit=12 * 3600, poll=2.0, every=15.0, tell=6
         if where == "pending" and queue_limit:
             t0 = now
             if now - began > queue_limit:
-                raise QueueError("job %s is still behind other jobs after %d s; it stays queued" % (pid, now - began))
+                raise Unfinished("job %s is still behind other jobs after %d s; it stays queued" % (pid, now - began))
             if now - told >= tell:
                 told = now
                 say("behind other jobs for %d s" % (now - began))
         if where != "unknown":
             missing = missing + 1 if where is None else 0
             if missing >= 3:
-                raise QueueError("ComfyUI no longer has job %s: it stopped, was restarted, or its history was cleared" % pid)
+                raise Unfinished("ComfyUI no longer has job %s: it stopped, was restarted, or its history was cleared" % pid)
         if now - t0 > timeout:
-            raise QueueError("job %s was not done after %d s; it may still finish" % (pid, now - t0))
+            raise Unfinished("job %s was not done after %d s; it may still finish" % (pid, now - t0))
         time.sleep(poll)
 
 
-def wait_each(base, pids, timeout, poll=2.0):
-    """The history entries of jobs queued in a row, each as soon as it is there. timeout covers them all: it starts with
-    the first job, because the later ones wait for our own."""
-    end = None
+def wait_each(base, pids, timeout, **limits):
+    """For jobs queued in a row, as soon as it is known: (history entry, None), or (None, the QueueError). timeout is for
+    each job, from its own start. A failed job does not end the wait for the next one; an unfinished job does."""
+    stuck = None
     for pid in pids:
-        entry = wait(base, pid, timeout, poll=poll) if end is None else wait(base, pid, end - time.time(), 0, poll)
-        end = end or time.time() + timeout
-        yield entry
+        entry = error = None
+        try:
+            if stuck:
+                raise Unfinished("job %s is behind job %s, which did not finish" % (pid, stuck))
+            entry = wait(base, pid, timeout, **limits)
+        except QueueError as e:
+            error = e
+            if isinstance(e, Unfinished):
+                stuck = stuck or pid
+        yield entry, error
 
 
 def run(base, graph, timeout, client="comfy-queue", partial=False, **limits):
@@ -176,8 +197,7 @@ def again(req, what, base, timeout, tries, pause):
     """The reply's bytes, asked for until the server answers: only for a request that does no harm when repeated."""
     for n in range(1, tries + 1):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read()
+            return answer(req, timeout)
         except NO_ANSWER as e:
             if refused(e):
                 raise QueueError("%s: no ComfyUI answers at %s" % (what, base))
@@ -186,13 +206,15 @@ def again(req, what, base, timeout, tries, pause):
             time.sleep(pause)
 
 
-def upload(base, name, data, timeout=120, tries=5, pause=5):
-    """Put a picture or sound in the server's input folder; returns what a loader node takes as its file name."""
+def upload(base, name, data, folder="", timeout=120, tries=5, pause=5):
+    """Put a picture or sound in the server's input folder, or a folder in it; returns its name for a loader node."""
     edge = uuid.uuid4().hex
-    body = ("--%s\r\nContent-Disposition: form-data; name=\"image\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n" % (
-        edge, name, mimetypes.guess_type(name)[0] or "application/octet-stream")).encode("utf-8") + data + (
-        "\r\n--%s\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n--%s--\r\n" % (edge, edge)).encode("utf-8")
-    req = urllib.request.Request(base.rstrip("/") + "/upload/image", data=body,
+    part = "--%s\r\nContent-Disposition: form-data; name=\"%s\"%s\r\n\r\n"
+    kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    head = "".join(part % (edge, k, "") + v + "\r\n" for k, v in (("overwrite", "true"), ("subfolder", folder)))
+    head += part % (edge, "image", "; filename=\"%s\"\r\nContent-Type: %s" % (name, kind))
+    req = urllib.request.Request(base.rstrip("/") + "/upload/image",
+                                 data=head.encode("utf-8") + data + ("\r\n--%s--\r\n" % edge).encode("ascii"),
                                  headers={"Content-Type": "multipart/form-data; boundary=" + edge})
     got = json.loads(again(req, "ComfyUI did not take %s" % name, base, timeout, tries, pause).decode("utf-8"))
     return "/".join(x for x in (got.get("subfolder"), got["name"]) if x)

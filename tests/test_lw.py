@@ -30,6 +30,15 @@ class LwTests(unittest.TestCase):
             self.assertIn("a pencil", (pathlib.Path(d) / "x.prompt.json").read_text())
         self.assertEqual([g["7"]["inputs"]["seed"] for g in s.graphs], [1, 2, 3])
 
+    def test_render_does_not_wait_behind_a_seed_that_ran_out_of_time(self):
+        s = Server(phase="running")
+        self.addCleanup(s.close)
+        with tempfile.TemporaryDirectory() as d:
+            r = run("render", "--name", "x", "--subject", "a pencil", "--seeds", "1", "2", "--host", s.url, "--out", d, "--timeout", "1")
+        self.assertEqual(r.returncode, 1)
+        self.assertRegex(r.stderr, r"seed 1: job \S+ was not done after")
+        self.assertRegex(r.stderr, r"seed 2: job \S+ is behind job \S+, which did not finish")
+
     def test_render_shows_why_the_graph_was_refused(self):
         s = Server(refuse={"error": {"message": "Prompt outputs failed validation"}, "node_errors": {
             "1": {"class_type": "UNETLoader", "errors": [{"message": "Value not in list", "details": "unet_name"}]}}})

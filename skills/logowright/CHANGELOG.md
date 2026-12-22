@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.3 (2026-12-22)
+- `render`: when a seed runs out of time, the seeds queued behind it are reported as unfinished at once. 0.2.2 kept waiting for each of them, up to 12 hours.
+
 ## 0.2.2 (2026-12-21)
 - `render`: a render that failed is reported at once with ComfyUI's reason, and the other seeds are kept; it used to end as "timed out" after the whole wait. A refused graph names the node and the missing file.
 - `render`: a busy server no longer ends the run. An unanswered request is asked again, no graph is queued twice, and `--timeout` counts from the start of a render and not from its place in the queue. This is in the new `scripts/comfy_queue.py`, which other plugins share (L-007).

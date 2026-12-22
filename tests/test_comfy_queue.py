@@ -6,6 +6,8 @@ import contextlib
 import faulthandler
 import io
 import json
+import re
+import socketserver
 import sys
 import threading
 import time
@@ -57,10 +59,13 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         body = self.rfile.read(int(self.headers["Content-Length"]))
         if self.path == "/upload/image":
-            head, _, data = body.partition(b"\r\n\r\n")
-            name = head.split(b'filename="')[1].split(b'"')[0].decode()
-            s.files[name] = data.split(b"\r\n--" + self.headers["Content-Type"].split("boundary=")[1].encode())[0]
-            return self.silent("upload") or self.reply({"name": name, "subfolder": s.subfolder, "type": "input"})
+            form, name = {}, None
+            for part in body.split(b"--" + self.headers["Content-Type"].split("boundary=")[1].encode())[1:-1]:
+                head, _, data = part[2:-2].partition(b"\r\n\r\n")
+                field, *file = [x.decode() for x in re.findall(rb'name="([^"]*)"', head)]
+                form[field], name = data, file[0] if file else name
+            s.files[name] = form["image"]
+            return self.silent("upload") or self.reply({"name": name, "subfolder": form["subfolder"].decode(), "type": "input"})
         body = json.loads(body)
         pid = body.get("prompt_id") or str(uuid.uuid4())
         if s.refuse:
@@ -87,22 +92,27 @@ class Handler(BaseHTTPRequestHandler):
             name = urllib.parse.parse_qs(path.query)["filename"][0]
             self.reply(s.files[name] if name in s.files else {"error": "no such file"}, 200 if name in s.files else 404)
         else:
-            self.reply({}, 404)
+            page = path.path.strip("/")
+            self.reply(s.pages.get(page, {}), 200 if page in s.pages else 404)
 
 
 class Server(ThreadingHTTPServer):
     """phase: pending, running, done or gone, or a function that says which. entry: the history entry of every job, or a
-    function of the job's number. silent: {"post": 1} leaves the first POST without an answer."""
+    function of the job's number. silent: {"post": 1} leaves the first POST without an answer. pages: other paths."""
     daemon_threads = True
 
     def __init__(self, **settings):
         super().__init__(("127.0.0.1", 0), Handler)
         self.jobs, self.graphs, self.seen, self.silent, self.silence = [], [], {}, {}, 0.6
         self.phase, self.entry, self.files = "done", done(), {"a.png": b"PNG"}
-        self.refuse, self.node_errors, self.drops_first_post, self.subfolder = None, {}, False, ""
+        self.refuse, self.node_errors, self.drops_first_post, self.pages = None, {}, False, {}
         self.__dict__.update(settings)
         self.url = "http://127.0.0.1:%d" % self.server_address[1]
         threading.Thread(target=self.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+
+    def server_bind(self):  # HTTPServer's own also looks up the host's name, which takes half a minute on some Macs
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def close(self):
         self.shutdown()
@@ -188,19 +198,28 @@ class Queue(unittest.TestCase):
         self.says("was not done after", self.wait, timeout=0.2, queue_limit=0)
         self.says("still behind other jobs", self.wait, timeout=5, queue_limit=0.2)
 
-    def test_jobs_in_a_row_share_one_limit_after_the_first_starts(self):
-        t0 = time.time()
+    def test_each_job_in_a_row_gets_its_answer(self):
         self.s.jobs += ["one", "two", "three"]
-        self.s.phase = lambda: "pending" if time.time() - t0 < 0.8 else "done"
-        self.s.entry = lambda n: done("%d.png" % n)
-        real, cq.wait = cq.wait, lambda *a, **kw: real(*a, **{**kw, "every": 0.05})
-        self.addCleanup(setattr, cq, "wait", real)
-        got = [cq.files(e)[0]["filename"] for e in cq.wait_each(self.s.url, self.s.jobs, 0.5, poll=0.02)]
-        self.assertEqual(got, ["0.png", "1.png", "2.png"])
-        waiting = cq.wait_each(self.s.url, self.s.jobs, 0.3, poll=0.02)
-        next(waiting)
-        self.s.phase = "pending"  # behind our own first job: that is our time
-        self.says("was not done after", next, waiting)
+        entries = [done("1.png"), failed(node_type="KSampler", exception_message="out of memory"), done("3.png")]
+        self.s.entry = lambda n: entries[n]
+        got = list(cq.wait_each(self.s.url, self.s.jobs, 5, poll=0.02))
+        self.assertEqual([entry and cq.files(entry)[0]["filename"] for entry, _ in got], ["1.png", None, "3.png"])
+        self.assertEqual([error and "out of memory" in str(error) for _, error in got], [None, True, None])
+
+    def test_nobody_waits_behind_a_job_that_did_not_finish(self):
+        self.s.jobs += ["one", "two", "three", "four"]
+        self.s.entry = lambda n: done()
+        self.s.phase = lambda: "done" if time.time() - t0 < 0.1 else "running"
+        t0 = time.time()
+        got = []
+        for entry, error in cq.wait_each(self.s.url, self.s.jobs, 0.4, poll=0.02):
+            got.append(entry or str(error))
+            time.sleep(0.2)
+        self.assertEqual(got[0], done())
+        self.assertIn("job two was not done after", got[1])
+        self.assertIn("job three is behind job two, which did not finish", got[2])
+        self.assertIn("job four is behind job two, which did not finish", got[3])
+        self.assertLess(time.time() - t0, 1.5)
 
     def test_a_long_queue_is_mentioned_now_and_then(self):
         t0 = time.time()
@@ -232,8 +251,7 @@ class Queue(unittest.TestCase):
         self.s.silent["upload"] = 2
         self.assertEqual(cq.upload(self.s.url, "in.png", b"\r\n--\x00pixels", timeout=0.2, pause=0.02), "in.png")
         self.assertEqual((self.s.files["in.png"], self.s.seen["upload"]), (b"\r\n--\x00pixels", 3))
-        self.s.subfolder = "mine"
-        self.assertEqual(cq.upload(self.s.url, "in.wav", b"x"), "mine/in.wav")
+        self.assertEqual(cq.upload(self.s.url, "in.wav", b"x", "mine"), "mine/in.wav")
 
     def test_an_upload_to_nobody_is_said_at_once(self):
         self.s.close()

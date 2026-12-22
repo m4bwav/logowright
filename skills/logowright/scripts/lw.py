@@ -78,10 +78,11 @@ def cmd_render(a):
             jobs.append((s, cq.post(a.host, wf, "logowright")))
         except cq.QueueError as e:  # a refusal holds for every seed
             sys.exit(f"seed {s}: {e}")
-    for s, pid in jobs:
+    for (s, _), (entry, error) in zip(jobs, cq.wait_each(a.host, [pid for _, pid in jobs], a.timeout)):
         dest = out / f"{a.name}_{s}.png"
         try:
-            entry = cq.wait(a.host, pid, a.timeout)
+            if error:
+                raise error
             dest.write_bytes(cq.fetch(a.host, cq.files(entry)[0]))
             print(dest)
         except cq.QueueError as e:  # the other seeds may be fine
