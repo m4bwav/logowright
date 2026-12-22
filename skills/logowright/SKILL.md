@@ -1,6 +1,6 @@
 ---
 name: logowright
-description: Make and manage logos, favicons and plugin icons for repos and projects: find existing art first, write a flat-icon prompt, render candidates on a local ComfyUI host, pick from a contact sheet with 32 px copies, install logo.png, favicon.ico, icon.png and a recipe, check a repo. Bundled lw.py. Use on 'make a logo for this repo', 'add a favicon', 'give this plugin an icon', 'does this repo have a logo', 'roll logos out across my repos'. Not for full brand kits (brandwright) or banners.
+description: "Make and manage logos, favicons and plugin icons for repos and projects: find existing art first, write a flat-icon prompt, render candidates on a local ComfyUI host, pick from a contact sheet with 32 px copies, install logo.png, favicon.ico, icon.png and a recipe, check a repo. Bundled lw.py. Use on 'make a logo for this repo', 'add a favicon', 'give this plugin an icon', 'does this repo have a logo', 'roll logos out across my repos'. Not for full brand kits (brandwright) or banners."
 ---
 
 # logowright
