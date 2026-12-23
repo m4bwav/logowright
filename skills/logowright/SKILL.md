@@ -40,4 +40,4 @@ List the repos, run `find` on each, export where art exists, batch the rest into
 
 ## Maintenance
 
-Evergreen unit: see `evergreen.json`, `CHANGELOG.md`, `LEARNINGS.md`.
+Evergreen unit: state in `evergreen.json`, [findings](RESEARCH.md), [changes](CHANGELOG.md), [lessons](LEARNINGS.md), [test runs](TESTS.md).
