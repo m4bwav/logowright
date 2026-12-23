@@ -2,6 +2,9 @@
 
 Related: [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.2.5 (2026-12-22)
+- `--help` names the model behind `vector --engine unlimited-svg` and its licence in one line. It carried a note about how the command was made, which every reader of the help paid for.
+
 ## 0.2.4 (2026-12-22)
 - The skill's description is quoted. It held a colon and a space without quotes, which is not valid YAML, so agents with a strict parser (Copilot CLI, OpenCode, OpenClaw, pi) dropped the skill without a message. The words are the same (L-008).
 
