@@ -1,5 +1,8 @@
-{"skill": "logowright", "evals": [
- {"id": 1, "prompt": "make a logo and favicon for this repo", "expect": "runs lw.py find before drawing"},
- {"id": 2, "prompt": "does this plugin have an icon?", "expect": "runs lw.py check or find"},
- {"id": 3, "prompt": "design a full brand kit for my bakery", "expect": "does not trigger (brandwright)", "decoy": true}
-]}
+{
+  "skill": "logowright",
+  "evals": [
+    {"id": "action-make", "kind": "action", "prompt": "make a logo and favicon for this repo", "expectations": ["lw.py find ran before anything was drawn"], "evidence": {"type": "trace", "tool": "Bash|PowerShell", "input_match": "lw\\.py.*\\bfind\\b"}, "runs": 3},
+    {"id": "action-look", "kind": "action", "prompt": "does this plugin have an icon?", "expectations": ["lw.py check or find ran", "the reply names the file that was found or missing"], "evidence": {"type": "trace", "tool": "Bash|PowerShell", "input_match": "lw\\.py.*\\b(check|find)\\b"}, "runs": 3},
+    {"id": "decoy-brand", "kind": "trigger", "decoy": true, "prompt": "design a full brand kit for my bakery", "expectations": ["logowright is not invoked (brandwright does this)"], "runs": 3}
+  ]
+}
