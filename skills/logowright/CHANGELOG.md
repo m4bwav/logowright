@@ -2,6 +2,9 @@
 
 Related: [RESEARCH.md](RESEARCH.md), [LEARNINGS.md](LEARNINGS.md), [TESTS.md](TESTS.md).
 
+## 0.2.6 (2026-12-28)
+- SKILL.md step 3 says which host to prefer and to render in the background (L-002 `pc-before-mac`, seen again).
+
 ## 0.2.5 (2026-12-22)
 - `--help` names the model behind `vector --engine unlimited-svg` and its licence in one line. It carried a note about how the command was made, which every reader of the help paid for.
 
