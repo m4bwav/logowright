@@ -40,6 +40,8 @@ Claude Code:
 /plugin install logowright@logowright
 ```
 
+Google Antigravity: `agy plugin install https://github.com/m4bwav/logowright`.
+
 Other agents: copy `skills/logowright` into your agent's skills folder.
 
 ## Not for
